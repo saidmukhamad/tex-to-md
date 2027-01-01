@@ -17,7 +17,7 @@ try {
     const request = route.request();
     const url = request.url();
     if (url === host) return route.fulfill({ contentType: 'text/html', body: '<div id="app"></div>' });
-    if (url.endsWith('/favicon.ico')) return route.fulfill({ status: 204 });
+    if (url === 'https://host.test/favicon.ico') return route.fulfill({ status: 204 });
     if (!url.startsWith(remote) || request.method() !== 'GET' || request.postData()) {
       failures.push(request.method() + ' ' + url);
       return route.abort();
@@ -37,6 +37,7 @@ try {
   const ready = () => page.getByText('Markdown ready.', { exact: true }).waitFor();
   await page.goto(remote);
   await source.waitFor();
+  assert.equal(await page.locator('link[rel="icon"]').getAttribute('href'), './favicon.ico');
   assert.equal(downloads, 0);
   await page.evaluate(() => navigator.clipboard.writeText('\\section{A note}\n$x^2$'));
   await source.press('Control+v');

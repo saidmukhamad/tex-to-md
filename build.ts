@@ -22,6 +22,7 @@ await rm('dist', { recursive: true, force: true });
 await mkdir('dist');
 await Promise.all([
   copyFile('src/index.html', 'dist/index.html'),
+  copyFile('src/favicon.ico', 'dist/favicon.ico'),
   copyFile('src/styles.css', 'dist/styles.css'),
   cp('src/fonts', 'dist/fonts', { recursive: true, filter: path => !path.endsWith('OFL.txt') }),
   writeFile('dist/notices.txt', notices.join('\n\n')),
