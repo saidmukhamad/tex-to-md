@@ -4,63 +4,78 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Convert LaTeX to Markdown in your browser. Paste LaTeX or drop a .tex file to get Markdown you can copy or download.">
-  <meta name="theme-color" content="#f6f5f2">
+  <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1320" media="(prefers-color-scheme: dark)">
   <title>LaTeX to Markdown</title>
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="shell topbar-inner">
-      <a class="wordmark" href="./"><span class="mark" aria-hidden="true">T<span>↴</span></span> TeX to MD</a>
-      <a class="source-link" href="https://github.com/saidmukhamad/tex-to-md">Source on GitHub <span aria-hidden="true">↗</span></a>
+  <header class="site-header">
+    <div class="shell site-header-inner">
+      <a class="site-name" href="https://saidmukhamad.com/">saidmukhamad</a>
+      <a class="source-link" href="https://github.com/saidmukhamad/tex-to-md">Source on GitHub</a>
     </div>
   </header>
   <main class="shell">
     <section class="intro" aria-labelledby="page-title">
-      <h1 id="page-title">LaTeX to <em>Markdown</em></h1>
-      <p>Paste LaTeX or drop a <code>.tex</code> file to turn it into Markdown. Your document stays in your browser.</p>
+      <div>
+        <h1 id="page-title">LaTeX to Markdown</h1>
+        <p>Markdown updates as you type. Your LaTeX stays in your browser.</p>
+      </div>
+      <label class="dialect-control" for="dialect">
+        Output format
+        <select id="dialect">
+          <option value="obsidian" selected>Obsidian</option>
+          <option value="github">GitHub</option>
+        </select>
+      </label>
     </section>
 
-    <form id="converter" class="workspace">
-      <div class="panes">
-        <section class="pane input-pane" id="input-pane">
-          <div class="pane-header">
-            <label for="latex" class="pane-title">LaTeX <span class="extension">.tex</span></label>
-            <button type="button" class="text-button" id="example">Try an example</button>
+    <div class="workspace">
+      <section class="pane input-pane" id="input-pane">
+        <div class="pane-header">
+          <label for="latex" class="pane-title">LaTeX <span class="extension">.tex</span></label>
+          <button type="button" class="text-button" id="example">Try an example</button>
+        </div>
+        <textarea id="latex" class="editor" placeholder="Paste your LaTeX here…" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="file-hint"></textarea>
+        <div class="drop-zone">
+          <span id="file-hint">Drop a .tex file here or <button type="button" class="text-button file-button" id="choose-file">browse files</button></span>
+          <input id="tex-file" type="file" accept=".tex" hidden>
+        </div>
+      </section>
+      <section class="pane output-pane" id="output-pane">
+        <div class="pane-header">
+          <label for="markdown" class="pane-title">Markdown <span class="extension">.md</span></label>
+          <div class="output-actions">
+            <button type="button" class="text-button" id="copy" disabled>Copy</button>
+            <button type="button" class="text-button" id="download" disabled>Download</button>
           </div>
-          <textarea id="latex" class="editor" placeholder="Paste your LaTeX here…" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="file-hint"></textarea>
-          <div class="drop-zone">
-            <span class="file-icon" aria-hidden="true">↥</span>
-            <span id="file-hint">Drop a .tex file here or <button type="button" class="text-button file-button" id="choose-file">browse files</button></span>
-            <input id="tex-file" type="file" accept=".tex" hidden>
-          </div>
-        </section>
-        <section class="pane output-pane" id="output-pane">
-          <div class="pane-header">
-            <label for="markdown" class="pane-title">Markdown <span class="extension">.md</span></label>
-            <div class="output-actions">
-              <button type="button" class="text-button" id="copy" disabled>Copy</button>
-              <button type="button" class="text-button" id="download" disabled>Download</button>
-            </div>
-          </div>
-          <textarea id="markdown" class="editor" readonly placeholder="Your Markdown will appear here…" spellcheck="false"></textarea>
-        </section>
-      </div>
-      <div class="action-bar">
-        <button type="submit" id="convert" class="primary" disabled>Convert to Markdown <span aria-hidden="true">→</span></button>
-        <p id="status" class="status" role="status" aria-live="polite"></p>
-        <span class="shortcut" aria-hidden="true"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd></span>
-      </div>
+        </div>
+        <textarea id="markdown" class="editor" readonly placeholder="Your Markdown will appear here…" spellcheck="false"></textarea>
+        <div class="pane-feedback">
+          <p id="status" class="status" role="status"></p>
+          <button type="button" class="text-button" id="retry" hidden>Retry</button>
+        </div>
+      </section>
       <details class="warnings" id="warnings" hidden>
         <summary id="warning-summary">Conversion notes</summary>
         <ul id="warning-list"></ul>
       </details>
-    </form>
+    </div>
     <noscript><p>Enable JavaScript to convert LaTeX in your browser.</p></noscript>
   </main>
-  <footer class="shell footer">
-    <span>Powered by <a href="https://github.com/pandoc/pandoc-wasm">Pandoc</a> <span aria-hidden="true">·</span> <a href="./pandoc-wasm-LICENSE.txt">Pandoc license</a> <span aria-hidden="true">·</span> <a href="./Pandoc-COPYING.txt">GPLv2</a> <span aria-hidden="true">·</span> <a href="./browser-wasi-shim-LICENSE.txt">WASI shim license</a></span>
+  <footer class="site-footer">
+    <div class="shell site-footer-inner">
+      <span>Powered by <a href="https://github.com/pandoc/pandoc-wasm">Pandoc</a></span>
+      <nav class="license-links" aria-label="Licenses">
+        <a href="./pandoc-wasm-LICENSE.txt">Pandoc license</a>
+        <a href="./Pandoc-COPYING.txt">GPLv2</a>
+        <a href="./browser-wasi-shim-LICENSE.txt">WASI shim</a>
+        <a href="./fzstd-LICENSE.txt">Zstandard decoder</a>
+        <a href="./fonts/source-sans-3/OFL.txt">Font</a>
+      </nav>
+    </div>
   </footer>
 </body>
 </html>

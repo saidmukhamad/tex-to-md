@@ -8,6 +8,7 @@
     "test": "node --experimental-wasm-exnref --test --test-isolation=none"
   },
   "dependencies": {
+    "fzstd": "0.1.1",
     "pandoc-wasm": "1.2.0"
   },
   "devDependencies": {

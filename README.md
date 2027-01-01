@@ -1,8 +1,10 @@
 # LaTeX to Markdown
 
-Paste LaTeX or drop a UTF-8 `.tex` file. Copy the GitHub-flavored Markdown or download it as a `.md` file. Visit the [converter](https://saidmukhamad.github.io/tex-to-md/).
+Paste or type LaTeX, or drop a UTF-8 `.tex` file. The Markdown updates automatically and can be copied or downloaded as a `.md` file. Visit the [converter](https://saidmukhamad.github.io/tex-to-md/).
 
-Conversion runs in a Web Worker with [Pandoc for WebAssembly](https://github.com/pandoc/pandoc-wasm). The browser downloads the compressed engine from the site on first use. Document contents stay in the browser.
+Choose **Obsidian** for dollar-delimited inline and block equations, or **GitHub** for GitHub's dedicated math syntax. Both use Markdown pipe tables when the cells fit.
+
+Conversion runs in a Web Worker with [Pandoc for WebAssembly](https://github.com/pandoc/pandoc-wasm). The browser downloads the Zstandard-compressed engine on first use and can reuse its cached copy. Document contents stay in the browser.
 
 The converter supports LaTeX fragments and complete documents. It preserves headings, lists, and TeX math, and uses pipe tables where Markdown can represent the cells. Complex tables can contain HTML. Page layout and package-specific commands may be skipped. Use a single self-contained document when working with `\input` or `\include`.
 

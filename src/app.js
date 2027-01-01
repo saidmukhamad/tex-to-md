@@ -1,12 +1,12 @@
-const form = document.querySelector('#converter');
 const latex = document.querySelector('#latex');
 const markdown = document.querySelector('#markdown');
+const dialect = document.querySelector('#dialect');
 const inputPane = document.querySelector('#input-pane');
 const filePicker = document.querySelector('#tex-file');
-const convertButton = document.querySelector('#convert');
 const copyButton = document.querySelector('#copy');
 const downloadButton = document.querySelector('#download');
 const status = document.querySelector('#status');
+const retry = document.querySelector('#retry');
 const warnings = document.querySelector('#warnings');
 const warningSummary = document.querySelector('#warning-summary');
 const warningList = document.querySelector('#warning-list');
@@ -29,49 +29,45 @@ Einstein's equation relates \emph{energy} and \textbf{mass}:
 \end{document}`;
 
 let worker;
-let timeout;
-let pending = false;
-let ready = false;
-let sourceVersion = 0;
+let workerTimeout;
+let editTimer;
+let activeVersion;
+let queuedVersion;
+let conversionVersion = 0;
+let renderedVersion = -1;
+let fileReadVersion = 0;
 let outputName = 'converted.md';
 
 function report(message, state = '') {
-  status.textContent = message;
+  if (status.textContent !== message) status.textContent = message;
   status.dataset.state = state;
 }
 
-function updateButtons() {
-  convertButton.disabled = pending || !latex.value.trim();
-  copyButton.disabled = downloadButton.disabled = !markdown.value;
+function updateExportButtons() {
+  copyButton.disabled = downloadButton.disabled = renderedVersion !== conversionVersion || !markdown.value;
 }
 
-function resetOutput() {
-  markdown.value = '';
+function refreshConversion(immediate = false) {
+  conversionVersion += 1;
+  queuedVersion = undefined;
+  window.clearTimeout(editTimer);
   warnings.hidden = true;
   warnings.open = false;
-  warningList.replaceChildren();
-  updateButtons();
+  retry.hidden = true;
+  updateExportButtons();
+
+  if (!latex.value.trim()) {
+    markdown.value = '';
+    markdown.removeAttribute('aria-busy');
+    report('');
+    return;
+  }
+  queueConversion(immediate ? 0 : 200);
 }
 
-function finishConversion() {
-  window.clearTimeout(timeout);
-  pending = false;
-  markdown.removeAttribute('aria-busy');
-  updateButtons();
-}
-
-function stopWorker() {
-  worker?.terminate();
-  worker = undefined;
-  ready = false;
-  finishConversion();
-}
-
-function sourceChanged() {
-  sourceVersion += 1;
-  if (pending) stopWorker();
-  resetOutput();
-  report('');
+function sourceChanged(immediate = false) {
+  fileReadVersion += 1;
+  refreshConversion(immediate);
 }
 
 function showWarnings(notes) {
@@ -85,43 +81,65 @@ function showWarnings(notes) {
   warnings.hidden = items.length === 0;
 }
 
-function startConversion() {
-  if (pending || !latex.value.trim()) return;
+function queueConversion(delay = 0) {
+  retry.hidden = true;
+  markdown.setAttribute('aria-busy', 'true');
+  report('Converting…');
 
-  sourceVersion += 1;
-  resetOutput();
+  const enqueue = () => {
+    queuedVersion = conversionVersion;
+    startConversion();
+  };
+  if (delay) editTimer = window.setTimeout(enqueue, delay);
+  else enqueue();
+}
+
+function finishConversion(data) {
+  const version = activeVersion;
+  activeVersion = undefined;
+  window.clearTimeout(workerTimeout);
+
+  if (version === conversionVersion) {
+    markdown.removeAttribute('aria-busy');
+    if (data.error) {
+      retry.hidden = false;
+      report(data.error, 'error');
+    } else {
+      markdown.value = data.markdown.trim() ? data.markdown : '';
+      renderedVersion = version;
+      showWarnings(data.warnings);
+      updateExportButtons();
+      report(markdown.value ? 'Markdown ready.' : 'The document produced no Markdown.');
+    }
+  }
+  startConversion();
+}
+
+function stopWorker(error) {
+  worker?.terminate();
+  worker = undefined;
+  finishConversion({ error });
+}
+
+function startConversion() {
+  if (activeVersion !== undefined || queuedVersion !== conversionVersion) return;
+
+  activeVersion = queuedVersion;
+  queuedVersion = undefined;
   try {
     if (!worker) {
       worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-      worker.onmessage = ({ data }) => {
-        if (data.error) {
-          finishConversion();
-          report(data.error, 'error');
-          return;
-        }
-        ready = true;
-        markdown.value = data.markdown.trim() ? data.markdown : '';
-        showWarnings(data.warnings);
-        finishConversion();
-        report(markdown.value ? 'Markdown ready.' : 'The document produced no Markdown.');
-      };
+      worker.onmessage = ({ data }) => finishConversion(data);
       worker.onerror = () => {
-        stopWorker();
-        report('The converter could not start. Reload the page and try again.', 'error');
+        stopWorker('The converter could not start. Try again or reload the page.');
       };
     }
-    pending = true;
-    updateButtons();
-    markdown.setAttribute('aria-busy', 'true');
-    report(ready ? 'Converting…' : 'Loading the converter for the first conversion…');
-    timeout = window.setTimeout(() => {
-      stopWorker();
-      report('Conversion timed out. Try again or convert a smaller section.', 'error');
+    workerTimeout = window.setTimeout(() => {
+      stopWorker('Conversion timed out. Try again or use a smaller section.');
     }, 90_000);
-    worker.postMessage(latex.value);
+    worker.postMessage({ source: latex.value, dialect: dialect.value });
   } catch {
-    stopWorker();
-    report('The converter could not start. Try an up-to-date browser.', 'error');
+    stopWorker('The converter could not start. Try an up-to-date browser.');
   }
 }
 
@@ -131,38 +149,30 @@ async function openFile(files) {
     return;
   }
   const [file] = files;
-  const version = ++sourceVersion;
+  const version = ++fileReadVersion;
   report(`Reading ${file.name}…`);
   try {
     const source = await file.text();
-    if (version !== sourceVersion) return;
-    sourceChanged();
+    if (version !== fileReadVersion) return;
     latex.value = source;
     outputName = `${file.name.slice(0, -4) || 'converted'}.md`;
-    updateButtons();
-    if (source.trim()) startConversion();
-    else report('This .tex file is empty.', 'error');
+    sourceChanged(true);
+    if (!source.trim()) report('This .tex file is empty.', 'error');
   } catch {
-    if (version === sourceVersion) report('The .tex file could not be read.', 'error');
+    if (version === fileReadVersion) report('The .tex file could not be read.', 'error');
   }
 }
 
-form.addEventListener('submit', event => {
-  event.preventDefault();
-  startConversion();
+retry.addEventListener('click', () => queueConversion());
+dialect.addEventListener('change', () => refreshConversion(true));
+latex.addEventListener('input', event => {
+  if (!event.isComposing) sourceChanged(event.inputType === 'insertFromPaste');
 });
-form.addEventListener('keydown', event => {
-  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.isComposing) {
-    event.preventDefault();
-    startConversion();
-  }
-});
-latex.addEventListener('input', sourceChanged);
+latex.addEventListener('compositionend', () => sourceChanged());
 document.querySelector('#example').addEventListener('click', () => {
-  sourceChanged();
   latex.value = example;
   outputName = 'example.md';
-  startConversion();
+  sourceChanged(true);
 });
 document.querySelector('#choose-file').addEventListener('click', () => filePicker.click());
 filePicker.addEventListener('change', () => {
@@ -189,12 +199,12 @@ window.addEventListener('drop', event => {
 });
 
 copyButton.addEventListener('click', async () => {
-  const version = sourceVersion;
+  const version = conversionVersion;
   try {
     await navigator.clipboard.writeText(markdown.value);
-    if (version === sourceVersion) report('Markdown copied.');
+    if (version === conversionVersion) report('Markdown copied.');
   } catch {
-    if (version !== sourceVersion) return;
+    if (version !== conversionVersion) return;
     markdown.focus();
     markdown.select();
     report('Markdown selected. Use your keyboard to copy it.');
@@ -213,4 +223,4 @@ downloadButton.addEventListener('click', () => {
   report(`Downloading ${outputName}…`);
 });
 
-updateButtons();
+updateExportButtons();
