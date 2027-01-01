@@ -1,7 +1,26 @@
+import { conversionNotes } from './notes.js';
+
 const formats = {
   github: 'gfm+tex_math_dollars',
   obsidian: 'gfm-tex_math_gfm+tex_math_dollars',
 };
+
+export class InputError extends Error {}
+
+function sourceError(stderr, source) {
+  const message = stderr.trim();
+  const position = /^Error at "\/stdin" \(line (\d+), column (\d+)\):\s*/.exec(message);
+  if (!position) return new InputError(message);
+  const line = Math.min(Number(position[1]), source.trimEnd().split('\n').length);
+  const [, expected] = /\nexpecting (\\end\{[^}]+\})/.exec(message) ?? [];
+  if (message.includes('unexpected end of input')) {
+    return new InputError(expected
+      ? 'Missing ' + expected + ' at the end of the document.'
+      : 'Incomplete LaTeX near line ' + line + '. Check for an unclosed brace or math delimiter.');
+  }
+  return new InputError('Line ' + line + ', column ' + position[2] + ' — ' +
+    message.slice(position[0].length).split('\n')[0]);
+}
 
 const isDisplayMath = node => node.t === 'Math' && node.c[0].t === 'DisplayMath';
 const isParagraph = node => node?.t === 'Plain' || node?.t === 'Para';
@@ -26,22 +45,31 @@ function obsidianTableMath(tex) {
 }
 
 function prepareCellMath(node, dialect) {
-  const [style, tex] = node.c;
-  if (dialect === 'github') {
-    // The GFM table parser removes this escape before parsing the formula.
-    if (isDisplayMath(node)) return node;
-    return { ...node, c: [style, tex.replaceAll('|', '\\|')] };
-  }
-
+  const [, tex] = node.c;
   // A pipe table has one source line per row, including when a cell contains
   // display-style math.
   const body = isDisplayMath(node) ? `\\displaystyle ${tex.trim()}` : tex;
   const singleLine = body.replace(/\s*\n\s*/g, ' ');
-  return { ...node, c: [{ t: 'InlineMath' }, obsidianTableMath(singleLine)] };
+  // The GFM table parser removes the backslash before parsing the formula.
+  const formula = dialect === 'github'
+    ? singleLine.replaceAll('|', '\\|')
+    : obsidianTableMath(singleLine);
+  return { ...node, c: [{ t: 'InlineMath' }, formula] };
 }
 
 function prepareCellInlines(node, dialect) {
-  if (Array.isArray(node)) return node.map(child => prepareCellInlines(child, dialect));
+  if (Array.isArray(node)) {
+    return node.flatMap(child => {
+      // Move a final break outside emphasis. A closing ** after <br> and
+      // before a word may otherwise render as literal punctuation.
+      if (['Strong', 'Emph'].includes(child?.t) && child.c.at(-1)?.t === 'LineBreak') {
+        const content = child.c.slice(0, -1);
+        const result = content.length ? [prepareCellInlines({ ...child, c: content }, dialect)] : [];
+        return [...result, prepareCellInlines(child.c.at(-1), dialect)];
+      }
+      return [prepareCellInlines(child, dialect)];
+    });
+  }
   if (node?.t === 'LineBreak') return { t: 'RawInline', c: ['html', '<br>'] };
   if (node?.t === 'Math') return prepareCellMath(node, dialect);
   if (node?.c && node.t !== 'Note') return { ...node, c: prepareCellInlines(node.c, dialect) };
@@ -111,7 +139,7 @@ function formatDisplayMath(node) {
 
 export async function toMarkdown(pandoc, source, dialect = 'github') {
   const latex = await pandoc.convert({ from: 'latex', to: 'json' }, source);
-  if (latex.stderr.trim() && !latex.stdout) throw new Error(latex.stderr.trim());
+  if (latex.stderr.trim() && !latex.stdout) throw sourceError(latex.stderr, source);
   const document = JSON.parse(latex.stdout, (_key, value) => prepareMarkdown(value, dialect));
   if (dialect === 'obsidian') document.blocks = formatDisplayMath(document.blocks);
 
@@ -125,6 +153,6 @@ export async function toMarkdown(pandoc, source, dialect = 'github') {
 
   return {
     markdown: result.stdout,
-    warnings: [...new Set([...latex.warnings, ...result.warnings].map(warning => warning.pretty))],
+    warnings: conversionNotes([...latex.warnings, ...result.warnings]),
   };
 }

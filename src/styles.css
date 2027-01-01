@@ -20,7 +20,6 @@
   --accent: #003e83;
   --accent-hover: #002d63;
   --accent-soft: #e3edf8;
-  --error: #9c2a43;
   --container-max: 1024px;
   --gutter: 32px;
   --site-top: 32px;
@@ -45,12 +44,10 @@
     --accent: #6ea8ff;
     --accent-hover: #94bfff;
     --accent-soft: #142742;
-    --error: #ff9aab;
   }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-[hidden] { display: none !important; }
 
 body {
   display: flex;
@@ -59,8 +56,6 @@ body {
   margin: 0;
 }
 
-button, select, textarea { font: inherit; }
-button:not(:disabled) { cursor: pointer; }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
@@ -108,15 +103,6 @@ main.shell {
   padding-block: 36px 56px;
 }
 
-.intro {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 14px 24px;
-  margin-bottom: 24px;
-}
-
 h1 {
   margin: 0;
   color: var(--heading);
@@ -126,186 +112,12 @@ h1 {
   letter-spacing: -.028em;
 }
 
-.intro p {
+.heading p {
   margin: 8px 0 0;
   color: var(--muted);
   font-size: 19px;
   line-height: 1.62;
 }
-
-.dialect-control {
-  display: inline-flex;
-  gap: 8px;
-  align-items: center;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.dialect-control select {
-  min-height: 36px;
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--heading);
-  cursor: pointer;
-}
-
-.workspace {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-areas:
-    "input output"
-    "notes notes";
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
-
-.pane {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.input-pane {
-  position: relative;
-  grid-area: input;
-  border-right: 1px solid var(--line);
-}
-
-.output-pane {
-  grid-area: output;
-  background: var(--surface-subtle);
-  border-radius: 0 5px 5px 0;
-}
-
-.pane-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  min-height: 47px;
-  padding: 5px 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-}
-
-.input-pane .pane-header { border-top-left-radius: 5px; }
-.output-pane .pane-header { border-top-right-radius: 5px; }
-
-.pane-title {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  color: var(--heading);
-  font-weight: 700;
-}
-
-.extension {
-  color: var(--muted);
-  font: 12px var(--font-mono);
-}
-
-.output-actions {
-  display: flex;
-  gap: 14px;
-}
-
-.text-button {
-  min-height: 32px;
-  padding: 3px 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.text-button:hover:not(:disabled) {
-  color: var(--accent-hover);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.text-button:disabled { color: var(--faint); }
-
-.editor {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  min-height: 288px;
-  flex: 1;
-  padding: 14px 16px;
-  border: 0;
-  resize: none;
-  background: transparent;
-  color: var(--ink);
-  font: 13px/1.6 var(--font-mono);
-  tab-size: 4;
-}
-
-.editor:focus-visible { outline-offset: -2px; }
-.editor::placeholder { color: var(--muted); opacity: 1; }
-
-.drop-zone {
-  margin: 0 12px 12px;
-  padding: 2px 8px;
-  border: 1px dashed var(--line);
-  border-radius: 4px;
-  color: var(--muted);
-  font-size: 14px;
-  text-align: center;
-}
-
-.file-button { text-decoration: underline; text-underline-offset: 3px; }
-
-.input-pane.dragging::after {
-  content: "Drop your .tex file";
-  position: absolute;
-  inset: 52px 6px 6px;
-  display: grid;
-  place-items: center;
-  border: 1px dashed var(--accent);
-  border-radius: 4px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 700;
-  pointer-events: none;
-}
-
-.pane-feedback {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 50px;
-  padding: 0 16px 12px;
-}
-
-.status {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  color: var(--muted);
-  font-size: 14px;
-  overflow-wrap: anywhere;
-  white-space: pre-line;
-}
-
-.status[data-state="error"] { color: var(--error); }
-
-.warnings {
-  grid-area: notes;
-  border-top: 1px solid var(--line);
-  padding: 10px 16px;
-  color: var(--muted);
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-
-.warnings summary { cursor: pointer; }
-.warnings ul { padding-left: 18px; line-height: 1.6; }
 
 .site-footer {
   border-top: 1px solid var(--line);
@@ -338,22 +150,6 @@ h1 {
   }
 
   main.shell { padding-block: 20px 44px; }
-  .intro { margin-bottom: 18px; }
   h1 { font-size: clamp(26px, 6.5vw, 31px); }
-  .intro p { font-size: 17px; }
-
-  .workspace {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "input"
-      "output"
-      "notes";
-  }
-
-  .input-pane { border-right: 0; }
-  .input-pane .pane-header { border-top-right-radius: 5px; }
-  .output-pane { border-top: 1px solid var(--line); border-radius: 0 0 5px 5px; }
-  .output-pane .pane-header { border-top-right-radius: 0; }
-  .pane-header, .pane-feedback, .warnings { padding-inline: 12px; }
-  .editor { min-height: 188px; padding: 12px; font-size: 16px; }
+  .heading p { font-size: 17px; }
 }

@@ -5,13 +5,16 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --experimental-wasm-exnref --test --test-isolation=none"
+    "test": "node --experimental-wasm-exnref --test --test-isolation=none",
+    "build:engine": "bash engine/build.sh",
+    "test:browser": "node scripts/browser.mjs"
   },
   "dependencies": {
-    "fzstd": "0.1.1",
-    "pandoc-wasm": "1.2.0"
+    "pandoc-wasm": "1.2.0",
+    "xz-decompress": "0.2.3"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1"
   }
 }

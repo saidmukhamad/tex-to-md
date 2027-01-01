@@ -1,0 +1,67 @@
+--- a/src/Text/Pandoc/Readers/LaTeX.hs
++++ b/src/Text/Pandoc/Readers/LaTeX.hs
+@@ -35,7 +35,6 @@
+ import Data.Text (Text)
+ import qualified Data.Text as T
+ import Data.Either (partitionEithers)
+-import Skylighting (defaultSyntaxMap)
+ import System.FilePath (addExtension, replaceExtension, takeExtension)
+ import Text.Collate.Lang (renderLang)
+ import Text.Pandoc.Builder as B
+@@ -44,7 +43,6 @@
+                           setResourcePath, getZonedTime)
+ import Data.Time (ZonedTime(..), LocalTime(..), showGregorian)
+ import Text.Pandoc.Error (PandocError (PandocParseError))
+-import Text.Pandoc.Highlighting (languagesByExtension)
+ import Text.Pandoc.ImageSize (numUnit, showFl)
+ import Text.Pandoc.Logging
+ import Text.Pandoc.Options
+@@ -428,7 +426,13 @@
+     , ("itshape", extractSpaces emph <$> inlines)
+     , ("slshape", extractSpaces emph <$> inlines)
+     , ("scshape", extractSpaces smallcaps <$> inlines)
+-    , ("bfseries", extractSpaces strong <$> inlines)
++    , ("bfseries", extractSpaces strong . mconcat <$>
++          many (notFollowedBy (controlSeq "mdseries") *> inline))
++    , ("mdseries", pure mempty)
++    , ("enspace", pure B.space)
++    , ("enskip", pure B.space)
++    , ("quad", pure B.space)
++    , ("qquad", pure B.space)
+     , ("MakeUppercase", caseTransform "upper" T.toUpper)
+     , ("MakeTextUppercase", caseTransform "upper" T.toUpper) -- textcase
+     , ("uppercase", caseTransform "upper" T.toUpper)
+@@ -1517,12 +1521,7 @@
+                       Nothing -> do
+                         report $ CouldNotLoadIncludeFile f pos
+                         return []
+-  let (ident,classes,kvs) = parseListingsOptions options
+-  let classes' =
+-        (case listingsLanguage options of
+-           Nothing -> (take 1 (languagesByExtension defaultSyntaxMap
+-                                (T.pack $ takeExtension $ T.unpack f)) <>)
+-           Just _  -> id) classes
++  let (ident,classes',kvs) = parseListingsOptions options
+   let firstline = fromMaybe 1 $ lookup "firstline" options >>= safeRead
+   let lastline = fromMaybe (length codeLines) $
+                        lookup "lastline" options >>= safeRead
+--- a/src/Text/Pandoc/Options.hs
++++ b/src/Text/Pandoc/Options.hs
+@@ -49,7 +49,7 @@
+ import qualified Data.Text as T
+ import Data.Typeable (Typeable)
+ import GHC.Generics (Generic)
+-import Skylighting (SyntaxMap, defaultSyntaxMap)
++import Skylighting (SyntaxMap)
+ import Text.DocTemplates (Context(..), Template)
+ import Text.Pandoc.Extensions
+ import Text.Pandoc.Chunks (PathTemplate)
+@@ -430,7 +430,7 @@
+                       , writerReferenceLocation = EndOfDocument
+                       , writerFigureCaptionPosition = CaptionBelow
+                       , writerTableCaptionPosition  = CaptionAbove
+-                      , writerSyntaxMap        = defaultSyntaxMap
++                      , writerSyntaxMap        = mempty
+                       , writerPreferAscii      = False
+                       , writerLinkImages       = False
+                       }

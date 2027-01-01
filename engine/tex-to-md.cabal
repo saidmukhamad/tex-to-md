@@ -1,0 +1,24 @@
+cabal-version: 2.4
+name: tex-to-md
+version: 0.1.0.0
+build-type: Simple
+license: GPL-2.0-or-later
+
+executable tex-to-md
+  main-is: Main.hs
+  default-language: Haskell2010
+  build-depends:
+    base,
+    aeson,
+    bytestring,
+    data-default,
+    doctemplates,
+    pandoc == 3.14,
+    pandoc-types,
+    text,
+    time
+  ghc-options: -Wall -rtsopts
+               -optl-Wl,--export=__wasm_call_ctors,--export=hs_init_with_rtsopts,--export=malloc,--export=convert
+               -optl-lwasi-emulated-process-clocks
+               -optl-lwasi-emulated-signal
+               -optl-lsetjmp

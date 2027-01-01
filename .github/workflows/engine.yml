@@ -1,0 +1,29 @@
+name: Rebuild Pandoc engine
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y alex happy jq zstd xz-utils
+      - run: npm ci
+      - run: npm run build:engine
+      - run: npm test
+      - run: npm run build
+      - run: npm run test:browser
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pandoc-engine
+          path: engine/pandoc.wasm.xz

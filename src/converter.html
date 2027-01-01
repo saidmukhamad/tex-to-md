@@ -1,0 +1,42 @@
+<div class="intro">
+  <slot></slot>
+  <label class="dialect-control" for="dialect">
+    Output format
+    <select id="dialect">
+      <option value="obsidian" selected>Obsidian</option>
+      <option value="github">GitHub</option>
+    </select>
+  </label>
+</div>
+
+<div class="workspace">
+  <section class="pane input-pane" id="input-pane">
+    <div class="pane-header">
+      <label for="latex" class="pane-title">LaTeX <span class="extension">.tex</span></label>
+      <button type="button" class="text-button" id="example">Try an example</button>
+    </div>
+    <textarea id="latex" class="editor" placeholder="Paste your LaTeX here…" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="file-hint"></textarea>
+    <div class="drop-zone">
+      <span id="file-hint">Drop a .tex file here or <button type="button" class="text-button file-button" id="choose-file">browse files</button></span>
+      <input id="tex-file" type="file" accept=".tex" hidden>
+    </div>
+  </section>
+  <section class="pane output-pane" id="output-pane">
+    <div class="pane-header">
+      <label for="markdown" class="pane-title">Markdown <span class="extension">.md</span></label>
+      <div class="output-actions">
+        <button type="button" class="text-button" id="copy" disabled>Copy</button>
+        <button type="button" class="text-button" id="download" disabled>Download</button>
+      </div>
+    </div>
+    <textarea id="markdown" class="editor" readonly placeholder="Your Markdown will appear here…" spellcheck="false"></textarea>
+    <div class="pane-feedback">
+      <p id="status" class="status" role="status"></p>
+      <button type="button" class="text-button" id="retry" hidden>Retry</button>
+    </div>
+  </section>
+  <details class="warnings" id="warnings" hidden>
+    <summary id="warning-summary">Conversion notes</summary>
+    <ul id="warning-list"></ul>
+  </details>
+</div>
