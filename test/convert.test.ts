@@ -2,14 +2,31 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { convert } from 'pandoc-wasm';
-import { toMarkdown, InputError } from '../src/convert.js';
-import { createEngine } from '../src/engine.js';
-import { conversionNotes } from '../src/notes.js';
+import { toMarkdown, InputError } from '../src/convert.ts';
+import { createEngine } from '../src/engine.ts';
+import { conversionNotes } from '../src/notes.ts';
+import { isBlock, isParagraph, type PandocDocument } from '../src/pandoc.ts';
 
 // Run the actual browser bundle's engine. The full npm Pandoc is an
 // independent reference for reading Markdown back into a document.
 const bytes = await readFile(new URL('../engine/pandoc.wasm.xz', import.meta.url));
 const pandoc = await createEngine(new Blob([bytes]).stream(), bytes.length);
+
+// Read the second column through Pandoc, catching any extra rows or cells
+// introduced by Markdown's handling of vertical bars and line breaks.
+async function tableFormulas(markdown: string, from: string) {
+  const parsed = await convert({ from, to: 'json' }, markdown);
+  const document: PandocDocument = JSON.parse(parsed.stdout);
+  const [table] = document.blocks;
+  assert.ok(isBlock(table, 'Table'));
+  const [, , , , bodies] = table.c;
+  return bodies.flatMap(([, , , rows]) => rows.map(([, cells]) => {
+    assert.equal(cells.length, 2);
+    const block = cells[1]?.[4][0];
+    assert.ok(isParagraph(block));
+    return block.c.flatMap(node => node.t === 'Math' ? [node.c[1]] : []);
+  }));
+}
 
 test('converts a document and keeps text formatting and display math', async () => {
   const source = '\\documentclass{article}\n\\begin{document}\n\\section{Example}\n\\emph{Energy}\n\\[E=mc^2\\]\n\\end{document}';
@@ -24,12 +41,8 @@ test('round-trips formula pipes and line breaks in a tabularx table', async () =
   const { markdown } = await toMarkdown(pandoc, source);
   assert.doesNotMatch(markdown, /<table|<div/);
   assert.match(markdown, /<br>where/);
-  const parsed = await convert({ from: 'gfm+tex_math_dollars', to: 'json' }, markdown);
-  const [table] = JSON.parse(parsed.stdout).blocks;
-  assert.equal(table.t, 'Table');
-  const formulaCell = table.c[4][0][3][0][1][1][4][0];
-  const formulae = formulaCell.c.filter(node => node.t === 'Math').map(node => node.c[1]);
-  assert.deepEqual(formulae, ['\\frac{1}{|x|}', 'y = \\|x\\|']);
+  const formulae = await tableFormulas(markdown, 'gfm+tex_math_dollars');
+  assert.deepEqual(formulae, [[String.raw`\frac{1}{|x|}`, String.raw`y = \|x\|`]]);
 });
 
 test('uses separate dollar delimiters for Obsidian inline and display math', async () => {
@@ -50,15 +63,37 @@ test('keeps Obsidian math and literal vertical bars inside table cells', async (
   ].join('\n');
 
   const { markdown } = await toMarkdown(pandoc, source, 'obsidian');
-  const parsed = await convert({ from: 'gfm-tex_math_gfm+tex_math_dollars', to: 'json' }, markdown);
-  const [table] = JSON.parse(parsed.stdout).blocks;
-  assert.equal(table.t, 'Table');
-
-  const formulae = table.c[4][0][3].map(([, cells]) => cells[1][4][0].c[0].c[1]);
+  const formulae = await tableFormulas(markdown, 'gfm-tex_math_gfm+tex_math_dollars');
   assert.deepEqual(formulae, [
-    '\\displaystyle J = p(y\\vert x) + \\left\\vert x\\right\\vert  + \\Vert z\\Vert',
-    '\\begin{array}{c|c} a & b\\end{array}',
+    ['\\displaystyle J = p(y\\vert x) + \\left\\vert x\\right\\vert  + \\Vert z\\Vert'],
+    ['\\begin{array}{c|c} a & b\\end{array}'],
   ]);
+});
+
+test('prepares nested math inside emphasized link labels in simple cells', async () => {
+  const source = String.raw`\begin{tabular}{ll}
+Title & Math \\
+\hline
+Row & \href{https://example.com}{\emph{$p(y|x)$}}\newline next \\
+\end{tabular}`;
+  const { markdown } = await toMarkdown(pandoc, source, 'obsidian');
+  assert.ok(markdown.includes(String.raw`[*$p(y\vert x)$*](https://example.com)<br>next`));
+});
+
+test('a later spanning cell keeps the original TeX in earlier HTML cells', async () => {
+  const source = String.raw`\begin{tabular}{ll}
+a & $p(y|x)$ \\
+\multicolumn{2}{c}{\[x\]} \\
+\end{tabular}`;
+  const { markdown } = await toMarkdown(pandoc, source, 'obsidian');
+  assert.match(markdown, /colspan="2"/);
+  assert.ok(markdown.includes('encoding="application/x-tex">p(y|x)</annotation>'));
+});
+
+test('display math stays inside its list item in Obsidian', async () => {
+  const source = String.raw`\begin{itemize}\item before \[x\] after\end{itemize}`;
+  const { markdown } = await toMarkdown(pandoc, source, 'obsidian');
+  assert.equal(markdown, '- before\n\n  $$\n  x\n  $$\n\n  after\n');
 });
 
 test('ignores print layout but preserves spacing, bold labels and math', async () => {
@@ -80,7 +115,7 @@ Distance\newline\mdseries\scriptsize (m) & $d = vt$ \\[4pt]
 Source\enspace--\enspace\texttt{example.org}
 \end{document}`;
 
-  for (const dialect of ['obsidian', 'github']) {
+  for (const dialect of ['obsidian', 'github'] as const) {
     const { markdown, warnings } = await toMarkdown(pandoc, source, dialect);
     assert.deepEqual(warnings, []);
     assert.ok(markdown.includes('**Distance**<br>(m)'));
@@ -93,9 +128,9 @@ test('exposes skipped content and missing input with source line numbers', async
   const source = '\\usepackage{mydefinitions}\n\\input{other}\n\\customtag{important}';
   const { warnings } = await toMarkdown(pandoc, source);
   assert.equal(warnings.length, 3);
-  assert.match(warnings[0], /mydefinitions\.sty.*line 1/);
-  assert.match(warnings[1], /other\.tex.*line 2/);
-  assert.match(warnings[2], /\\customtag\{important\}.*line 3/);
+  assert.match(warnings[0] ?? '', /mydefinitions\.sty.*line 1/);
+  assert.match(warnings[1] ?? '', /other\.tex.*line 2/);
+  assert.match(warnings[2] ?? '', /\\customtag\{important\}.*line 3/);
   assert.doesNotMatch(warnings.join('\n'), /\/stdin/);
 
   const warning = { type: 'SkippedContent', verbosity: 'WARNING', contents: '\\small', pretty: 'Check this' };
@@ -109,17 +144,14 @@ Label & Formula \\
 Test & \[p(y|x) =
 \|x\|\] \\
 \end{tabular}`;
-  for (const dialect of ['obsidian', 'github']) {
+  for (const dialect of ['obsidian', 'github'] as const) {
     const { markdown } = await toMarkdown(pandoc, source, dialect);
     assert.equal(markdown.trim().split('\n').length, 3);
     const from = dialect === 'github' ? 'gfm' : 'gfm-tex_math_gfm+tex_math_dollars';
-    const parsed = await convert({ from, to: 'json' }, markdown);
-    const [table] = JSON.parse(parsed.stdout).blocks;
-    const formula = table.c[4][0][3][0][1][1][4][0].c[0];
-    assert.equal(formula.t, 'Math');
-    assert.equal(formula.c[1], dialect === 'github'
+    const formula = dialect === 'github'
       ? '\\displaystyle p(y|x) = \\|x\\|'
-      : '\\displaystyle p(y\\vert x) = \\Vert x\\Vert');
+      : '\\displaystyle p(y\\vert x) = \\Vert x\\Vert';
+    assert.deepEqual(await tableFormulas(markdown, from), [[formula]]);
   }
 });
 

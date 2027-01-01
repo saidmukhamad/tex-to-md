@@ -8,10 +8,11 @@ The build uses [Pandoc 3.14](https://github.com/jgm/pandoc/tree/3.14) and its WA
 
 ## Rebuild
 
-Run the **Rebuild Pandoc engine** GitHub Actions workflow to produce a tested artifact. It does not publish to Pages or change the repository. To do the same locally, use x86-64 Linux with Git, curl, a C build toolchain, Node.js 24, jq, unzip, patch, XZ Utils, Zstandard, Alex 3.2.7.1 or later and Happy 1.20 or later.
+Run the **Rebuild Pandoc engine** GitHub Actions workflow to produce a tested artifact. It leaves Pages and the repository unchanged. To do the same locally, use x86-64 Linux with Git, curl, a C build toolchain, Node.js 26, jq, unzip, patch, XZ Utils, Zstandard, Alex 3.2.7.1 or later and Happy 1.20 or later.
 
 ```sh
 npm ci
+npm run typecheck
 npm run build:engine
 npm test
 npm run build

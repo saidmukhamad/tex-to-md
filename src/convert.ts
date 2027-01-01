@@ -1,13 +1,21 @@
-import { conversionNotes } from './notes.js';
+import type { PandocInstance } from 'pandoc-wasm/core';
+import { conversionNotes } from './notes.ts';
+import {
+  isBlock, isParagraph,
+  type Block, type Inline, type MathNode, type PandocDocument, type Paragraph,
+} from './pandoc.ts';
 
 const formats = {
   github: 'gfm+tex_math_dollars',
   obsidian: 'gfm-tex_math_gfm+tex_math_dollars',
 };
 
+export type Dialect = keyof typeof formats;
+export type ConversionResult = { markdown: string; warnings: string[] };
+
 export class InputError extends Error {}
 
-function sourceError(stderr, source) {
+function sourceError(stderr: string, source: string) {
   const message = stderr.trim();
   const position = /^Error at "\/stdin" \(line (\d+), column (\d+)\):\s*/.exec(message);
   if (!position) return new InputError(message);
@@ -22,9 +30,11 @@ function sourceError(stderr, source) {
     message.slice(position[0].length).split('\n')[0]);
 }
 
-const isDisplayMath = node => node.t === 'Math' && node.c[0].t === 'DisplayMath';
-const isParagraph = node => node?.t === 'Plain' || node?.t === 'Para';
-const isInlineSpace = node => ['Space', 'SoftBreak', 'LineBreak'].includes(node?.t);
+const isDisplayMath = (node: Inline): node is MathNode<'DisplayMath'> =>
+  node.t === 'Math' && node.c[0].t === 'DisplayMath';
+const isInlineSpace = (node: Inline | undefined) =>
+  node?.t === 'Space' || node?.t === 'SoftBreak' || node?.t === 'LineBreak';
+
 const arrayPreamble = /\\begin\s*\{array\}(?:\s*\[[^\]]*\])?\s*\{[^{}]*\}/;
 const textArgument = /\\(?:text[a-zA-Z]*|operatorname)\*?\s*\{[^{}]*\}/;
 const texControlSequence = /\\(?:[a-zA-Z]+|[\s\S])/;
@@ -33,7 +43,7 @@ const mathTokens = new RegExp(
   'g',
 );
 
-function obsidianTableMath(tex) {
+function obsidianTableMath(tex: string) {
   // A Markdown table treats a literal pipe as a column separator. Unlike a
   // Markdown escape, these TeX delimiters keep the same glyph in Live Preview.
   // Keep the literal syntax in array column specifications and text commands.
@@ -44,7 +54,7 @@ function obsidianTableMath(tex) {
   });
 }
 
-function prepareCellMath(node, dialect) {
+function prepareCellMath(node: MathNode, dialect: Dialect): MathNode {
   const [, tex] = node.c;
   // A pipe table has one source line per row, including when a cell contains
   // display-style math.
@@ -57,55 +67,66 @@ function prepareCellMath(node, dialect) {
   return { ...node, c: [{ t: 'InlineMath' }, formula] };
 }
 
-function prepareCellInlines(node, dialect) {
-  if (Array.isArray(node)) {
-    return node.flatMap(child => {
-      // Move a final break outside emphasis. A closing ** after <br> and
-      // before a word may otherwise render as literal punctuation.
-      if (['Strong', 'Emph'].includes(child?.t) && child.c.at(-1)?.t === 'LineBreak') {
-        const content = child.c.slice(0, -1);
-        const result = content.length ? [prepareCellInlines({ ...child, c: content }, dialect)] : [];
-        return [...result, prepareCellInlines(child.c.at(-1), dialect)];
+function prepareCellInlines(inlines: Inline[], dialect: Dialect): Inline[] {
+  const br: Inline = { t: 'RawInline', c: ['html', '<br>'] };
+  return inlines.flatMap<Inline>(node => {
+    switch (node.t) {
+      case 'LineBreak':
+        return br;
+      case 'Math':
+        return prepareCellMath(node, dialect);
+      case 'Strong': case 'Emph': case 'Strikeout': case 'SmallCaps':
+      case 'Subscript': case 'Superscript': case 'Underline': {
+        // A closing ** after <br> and before a word may render literally.
+        const moveBreak = (node.t === 'Strong' || node.t === 'Emph') && node.c.at(-1)?.t === 'LineBreak';
+        if (moveBreak) node.c.pop();
+        node.c = prepareCellInlines(node.c, dialect);
+        if (!moveBreak) return node;
+        return node.c.length ? [node, br] : br;
       }
-      return [prepareCellInlines(child, dialect)];
-    });
-  }
-  if (node?.t === 'LineBreak') return { t: 'RawInline', c: ['html', '<br>'] };
-  if (node?.t === 'Math') return prepareCellMath(node, dialect);
-  if (node?.c && node.t !== 'Note') return { ...node, c: prepareCellInlines(node.c, dialect) };
-  return node;
+      case 'Link': case 'Image': case 'Quoted': case 'Span': case 'Cite':
+        node.c[1] = prepareCellInlines(node.c[1], dialect);
+        return node;
+      default:
+        return node;
+    }
+  });
 }
 
-function prepareTable(table, dialect) {
+function prepareTable(table: Block<'Table'>, dialect: Dialect) {
   const [, , , [, headers], bodies, [, footers]] = table.c;
   const rows = [...headers, ...bodies.flatMap(([, , header, body]) => [...header, ...body]), ...footers];
-  const cells = rows.flatMap(([, rowCells]) => rowCells);
-  const canUsePipeTable = cells.every(([, , rowSpan, colSpan, blocks]) =>
-    rowSpan === 1 && colSpan === 1 &&
-    (blocks.length === 0 || (blocks.length === 1 && isParagraph(blocks[0])))
-  );
-  if (canUsePipeTable) {
-    for (const cell of cells) cell[4] = prepareCellInlines(cell[4], dialect);
+  // Complex tables render as HTML. Check every cell before rewriting any.
+  const paragraphs: Paragraph[] = [];
+  for (const [, cells] of rows) {
+    for (const [, , rowSpan, colSpan, blocks] of cells) {
+      if (rowSpan !== 1 || colSpan !== 1 || blocks.length > 1) return table;
+      if (!blocks.length) continue;
+      const [block] = blocks;
+      if (!isParagraph(block)) return table;
+      paragraphs.push(block);
+    }
   }
+  for (const block of paragraphs) block.c = prepareCellInlines(block.c, dialect);
   return table;
 }
 
-const isCenter = node => node?.t === 'Div' &&
+const isCenter = (node: unknown): node is Block<'Div'> => isBlock(node, 'Div') &&
   node.c[0][0] === '' && node.c[0][1].length === 1 &&
   node.c[0][1][0] === 'center' && node.c[0][2].length === 0;
 
-function prepareMarkdown(value, dialect) {
-  if (value?.t === 'Table') return prepareTable(value, dialect);
+function prepareMarkdown(value: unknown, dialect: Dialect) {
+  if (isBlock(value, 'Table')) return prepareTable(value, dialect);
   // Center-only wrappers affect layout and can interrupt Markdown rendering.
   if (Array.isArray(value) && value.some(isCenter)) {
-    return value.flatMap(node => isCenter(node) ? node.c[1] : [node]);
+    return value.flatMap((node: unknown) => isCenter(node) ? node.c[1] : [node]);
   }
   return value;
 }
 
-function splitDisplayMath(block) {
-  const blocks = [];
-  let inlines = [];
+function splitDisplayMath(block: Paragraph) {
+  const blocks: (Paragraph | { t: 'RawBlock'; c: [string, string] })[] = [];
+  let inlines: Inline[] = [];
   for (const inline of [...block.c, null]) {
     if (inline && !isDisplayMath(inline)) {
       inlines.push(inline);
@@ -123,24 +144,26 @@ function splitDisplayMath(block) {
   return blocks;
 }
 
-function formatDisplayMath(node) {
-  if (node?.t === 'Table') return node;
-  if (Array.isArray(node)) {
-    return node.flatMap(child => {
-      const prepared = formatDisplayMath(child);
-      return isParagraph(prepared) && prepared.c.some(isDisplayMath)
-        ? splitDisplayMath(prepared)
-        : [prepared];
-    });
-  }
-  if (node?.c) return { ...node, c: formatDisplayMath(node.c) };
-  return node;
+function formatDisplayMath(nodes: unknown[]): unknown[] {
+  return nodes.flatMap(node => {
+    if (isBlock(node, 'Table')) return [node];
+    if (Array.isArray(node)) return [formatDisplayMath(node)];
+    if (typeof node === 'object' && node !== null && 'c' in node && Array.isArray(node.c)) {
+      node.c = formatDisplayMath(node.c);
+    }
+    return isParagraph(node) && node.c.some(isDisplayMath) ? splitDisplayMath(node) : [node];
+  });
 }
 
-export async function toMarkdown(pandoc, source, dialect = 'github') {
+export async function toMarkdown(
+  pandoc: Pick<PandocInstance, 'convert'>,
+  source: string,
+  dialect: Dialect = 'github',
+): Promise<ConversionResult> {
   const latex = await pandoc.convert({ from: 'latex', to: 'json' }, source);
   if (latex.stderr.trim() && !latex.stdout) throw sourceError(latex.stderr, source);
-  const document = JSON.parse(latex.stdout, (_key, value) => prepareMarkdown(value, dialect));
+  const document: PandocDocument = JSON.parse(latex.stdout, (_key, value: unknown) =>
+    prepareMarkdown(value, dialect));
   if (dialect === 'obsidian') document.blocks = formatDisplayMath(document.blocks);
 
   const result = await pandoc.convert({

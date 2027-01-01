@@ -1,3 +1,5 @@
+import type { PandocWarning } from 'pandoc-wasm';
+
 // Pandoc tries to open each package as a file, even when its reader already
 // understands the syntax or the package only affects the printed page.
 const standardPackages = new Set([
@@ -16,23 +18,28 @@ const layoutCommands = new Set([
   'Large', 'LARGE', 'huge', 'Huge', 'newpage', 'clearpage', 'pagebreak',
 ]);
 
-function conversionNote({ type, verbosity, path, contents, line, pretty }) {
+function conversionNote({ type, verbosity, path, contents, line, pretty }: PandocWarning) {
   const where = line ? ' (line ' + line + ')' : '';
-  if (type === 'CouldNotLoadIncludeFile') {
+  if (type === 'CouldNotLoadIncludeFile' && typeof path === 'string') {
     if (verbosity === 'INFO' && path.endsWith('.sty')) {
       if (standardPackages.has(path.slice(0, -4))) return;
       return 'Package ' + path + ' is unavailable' + where + '. Check any custom commands.';
     }
     return 'Could not load ' + path + where + '. Paste its contents into the document.';
   }
-  if (type === 'SkippedContent' && verbosity === 'INFO') {
+  if (type === 'SkippedContent' && verbosity === 'INFO' && typeof contents === 'string') {
     const command = /^\\([A-Za-z@]+)/.exec(contents)?.[1];
-    if (layoutCommands.has(command)) return;
+    if (command && layoutCommands.has(command)) return;
     return 'Skipped ' + contents.trim() + where;
   }
   return pretty.replace(/ at \/stdin line (\d+) column \d+/, ' (line $1)');
 }
 
-export function conversionNotes(messages) {
-  return [...new Set(messages.map(conversionNote).filter(Boolean))];
+export function conversionNotes(messages: readonly PandocWarning[]): string[] {
+  const notes = new Set<string>();
+  for (const message of messages) {
+    const note = conversionNote(message);
+    if (note) notes.add(note);
+  }
+  return [...notes];
 }

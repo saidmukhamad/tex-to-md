@@ -10,17 +10,16 @@ The converter supports LaTeX fragments and complete documents. It preserves head
 
 ## Local development
 
-Run these commands with Node.js 24. The local HTTP listener serves static files for development. GitHub Pages serves the same files in production.
+Use Node.js 26 to check and build the TypeScript source.
 
 ```sh
 npm ci
+npm run typecheck
 npm test
 npm run build
 npm run test:browser
 python3 -m http.server 8000 --directory dist
 ```
-
-The browser check uses an installed Google Chrome and tests the built site with two simulated origins. CI runs both test suites, enforces a 6,000,000-byte limit on the complete static build, and publishes to GitHub Pages.
 
 ## Embedding the editor
 
@@ -28,7 +27,7 @@ The standalone page and Module Federation hosts use the same editor. Register th
 [`remoteEntry.js`](https://saidmukhamad.github.io/tex-to-md/remoteEntry.js)
 with `type: "module"`. The exposed module is `./Converter`.
 
-```js
+```ts
 const editor = await runtime.loadRemote('texToMd/Converter');
 const unmount = editor.mount(container);
 // When the host navigates away
@@ -36,5 +35,3 @@ unmount();
 ```
 
 The host provides a container and optional heading as its children. The editor uses a shadow root, inherits the host's colors and typography, and resolves its worker and engine from the remote origin. No framework packages are shared. Deployments can update the editor independently of the host.
-
-The distribution includes license notices for [Pandoc](https://github.com/jgm/pandoc/tree/3.14), the [pandoc-wasm wrapper](https://github.com/pandoc/pandoc-wasm/tree/v1.2.0), [Browser WASI Shim](https://github.com/bjorn3/browser_wasi_shim), [xz-decompress](https://github.com/httptoolkit/xz-decompress), and the font.

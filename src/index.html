@@ -8,10 +8,8 @@
   <meta name="theme-color" content="#0b1320" media="(prefers-color-scheme: dark)">
   <title>LaTeX to Markdown</title>
   <link rel="stylesheet" href="./styles.css">
-  <script type="module">
-    import { mount } from './remoteEntry.js';
-    mount(document.querySelector('#converter'));
-  </script>
+  <link rel="modulepreload" href="./remoteEntry.js">
+  <script type="module" src="./standalone.js"></script>
 </head>
 <body>
   <header class="site-header">
@@ -32,13 +30,7 @@
   <footer class="site-footer">
     <div class="shell site-footer-inner">
       <span>Powered by <a href="https://github.com/pandoc/pandoc-wasm">Pandoc</a></span>
-      <nav class="license-links" aria-label="Licenses">
-        <a href="./pandoc-wasm-LICENSE.txt">Pandoc license</a>
-        <a href="./Pandoc-COPYING.txt">GPLv2</a>
-        <a href="./browser-wasi-shim-LICENSE.txt">WASI shim</a>
-        <a href="./xz-decompress.txt">XZ decoder</a>
-        <a href="./fonts/source-sans-3/OFL.txt">Font</a>
-      </nav>
+      <a href="./notices.txt">Third-party notices</a>
     </div>
   </footer>
 </body>

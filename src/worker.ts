@@ -1,8 +1,9 @@
-import { createEngine } from './engine.js';
-import { InputError, toMarkdown } from './convert.js';
+import { createEngine } from './engine.ts';
+import { InputError, toMarkdown } from './convert.ts';
+import type { ConversionRequest, ConversionResponse } from './messages.ts';
 
-let pandoc;
-let cache = 'force-cache';
+let pandoc: Awaited<ReturnType<typeof createEngine>> | undefined;
+let cache: RequestCache = 'force-cache';
 
 async function loadPandoc() {
   try {
@@ -18,11 +19,16 @@ async function loadPandoc() {
   }
 }
 
-self.onmessage = async ({ data: { source, dialect } }) => {
+self.onmessage = async ({ data: { source, dialect } }: MessageEvent<ConversionRequest>) => {
+  let response: ConversionResponse;
   try {
     pandoc ??= await loadPandoc();
-    self.postMessage(await toMarkdown(pandoc, source, dialect));
+    response = await toMarkdown(pandoc, source, dialect);
   } catch (error) {
-    self.postMessage({ error: error.message || String(error), retryable: !(error instanceof InputError) });
+    response = {
+      error: error instanceof Error && error.message ? error.message : String(error),
+      retryable: !(error instanceof InputError),
+    };
   }
+  self.postMessage(response);
 };

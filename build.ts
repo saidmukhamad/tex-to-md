@@ -3,9 +3,17 @@ import { copyFile, cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'nod
 import { build } from 'esbuild';
 
 const pandocVersion = '3.14';
-const wrapperLicense = await readFile('node_modules/pandoc-wasm/LICENSE', 'utf8');
-const source = 'Custom LaTeX and Markdown build, patches and sources available at\n' +
-  'https://github.com/saidmukhamad/tex-to-md/tree/main/engine\n';
+const notices = [
+  'LaTeX to Markdown · https://github.com/saidmukhamad/tex-to-md',
+  'Modified Pandoc engine and sources · https://github.com/saidmukhamad/tex-to-md/tree/main/engine',
+  (await readFile('node_modules/pandoc-wasm/LICENSE', 'utf8')).replaceAll('X.Y.Z', pandocVersion),
+  await readFile('licenses/Pandoc-COPYING.md', 'utf8'),
+  'Browser WASI Shim',
+  await readFile('node_modules/@bjorn3/browser_wasi_shim/LICENSE-MIT', 'utf8'),
+  await readFile('licenses/xz-decompress.txt', 'utf8'),
+  'Source Sans 3',
+  await readFile('src/fonts/source-sans-3/OFL.txt', 'utf8'),
+];
 const compressedWasm = await readFile('engine/pandoc.wasm.xz');
 const hash = createHash('sha256').update(compressedWasm).digest('hex').slice(0, 12);
 const wasmName = `pandoc-${hash}.wasm.xz`;
@@ -15,14 +23,13 @@ await mkdir('dist');
 await Promise.all([
   copyFile('src/index.html', 'dist/index.html'),
   copyFile('src/styles.css', 'dist/styles.css'),
-  cp('src/fonts', 'dist/fonts', { recursive: true }),
-  writeFile('dist/pandoc-wasm-LICENSE.txt', wrapperLicense.replaceAll('X.Y.Z', pandocVersion) + '\n' + source),
-  copyFile('licenses/Pandoc-COPYING.md', 'dist/Pandoc-COPYING.txt'),
-  copyFile('node_modules/@bjorn3/browser_wasi_shim/LICENSE-MIT', 'dist/browser-wasi-shim-LICENSE.txt'),
-  copyFile('licenses/xz-decompress.txt', 'dist/xz-decompress.txt'),
+  cp('src/fonts', 'dist/fonts', { recursive: true, filter: path => !path.endsWith('OFL.txt') }),
+  writeFile('dist/notices.txt', notices.join('\n\n')),
   writeFile(`dist/${wasmName}`, compressedWasm),
   build({
-    entryPoints: ['src/remoteEntry.js', 'src/worker.js'],
+    entryPoints: ['src/standalone.ts', 'src/remoteEntry.ts', 'src/worker.ts'],
+    // Load the same editor module as a federated host, without bundling a second copy.
+    external: ['./remoteEntry.js'],
     loader: { '.css': 'text', '.html': 'text' },
     bundle: true,
     format: 'esm',

@@ -9,7 +9,7 @@ const host = 'https://host.test/projects/tex-to-md';
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
   const page = await browser.newPage({ permissions: ['clipboard-read', 'clipboard-write'] });
-  const failures = [];
+  const failures: string[] = [];
   let downloads = 0;
   let interrupt = false;
   page.on('pageerror', error => failures.push(error.message));
@@ -48,26 +48,43 @@ try {
   await ready();
   assert.ok((await result.inputValue()).includes('$`x^2`$'));
 
+  // Invalid TeX should clear stale output without requesting a new engine.
+  await source.fill('Incomplete $x');
+  await page.locator('#status[data-state="error"]').waitFor();
+  assert.equal(await result.inputValue(), '');
+  assert.equal(await page.locator('#retry').isVisible(), false);
+  assert.ok(await page.locator('#copy').isDisabled());
+  assert.ok(await page.locator('#download').isDisabled());
+
   const file = await page.evaluateHandle(() => {
     const drop = new DataTransfer();
     drop.items.add(new File(['\\section{Dropped}'], 'notes.tex'));
     return drop;
   });
   await page.locator('.drop-zone').dispatchEvent('drop', { dataTransfer: file });
+  await file.dispose();
   await ready();
   const pending = page.waitForEvent('download');
   await page.locator('#download').click();
   const download = await pending;
   assert.equal(download.suggestedFilename(), 'notes.md');
   assert.equal(await readFile(await download.path(), 'utf8'), '# Dropped\n');
+
+  await page.locator('#tex-file').setInputFiles({
+    name: 'picked.TeX', mimeType: 'text/plain', buffer: Buffer.from('\\section{Résumé}'),
+  });
+  await ready();
+  assert.equal(await result.inputValue(), '# Résumé\n');
   assert.equal(downloads, 1);
 
   await page.goto(host);
-  await page.evaluate(async url => {
-    const container = await import(url);
+  const unmount = await page.evaluateHandle(async url => {
+    const app = document.getElementById('app');
+    if (!app) throw new Error('Missing host container.');
+    const container: typeof import('../src/remoteEntry.ts') = await import(url);
     await container.init({});
     const factory = await container.get('./Converter');
-    window.unmount = factory().mount(document.querySelector('#app'));
+    return factory().mount(app);
   }, remote + 'remoteEntry.js');
   assert.equal(downloads, 1);
   interrupt = true;
@@ -79,7 +96,8 @@ try {
   await ready();
   assert.equal(await result.inputValue(), '# Latest edit\n');
   assert.equal(downloads, 3);
-  await page.evaluate(() => window.unmount());
+  await unmount.evaluate(disconnect => disconnect());
+  await unmount.dispose();
   assert.equal(await source.count(), 0);
   assert.deepEqual(failures, []);
   console.log('Standalone and cross-origin editor checks passed.');

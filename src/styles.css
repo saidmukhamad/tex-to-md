@@ -136,12 +136,6 @@ h1 {
 
 .site-footer a { text-underline-offset: 3px; }
 
-.license-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-}
-
 @media (max-width: 760px) {
   :root {
     --gutter: 20px;

@@ -1,3 +1,5 @@
+import type { ConversionRequest, ConversionResponse } from './messages.ts';
+
 const example = String.raw`\documentclass{article}
 \begin{document}
 
@@ -30,33 +32,39 @@ function createWorker() {
   }
 }
 
-export function connect(root) {
-  const listeners = new AbortController();
-  const latex = root.querySelector('#latex');
-  const markdown = root.querySelector('#markdown');
-  const dialect = root.querySelector('#dialect');
-  const inputPane = root.querySelector('#input-pane');
-  const filePicker = root.querySelector('#tex-file');
-  const copyButton = root.querySelector('#copy');
-  const downloadButton = root.querySelector('#download');
-  const status = root.querySelector('#status');
-  const retry = root.querySelector('#retry');
-  const warnings = root.querySelector('#warnings');
-  const warningSummary = root.querySelector('#warning-summary');
-  const warningList = root.querySelector('#warning-list');
+export function connect(root: ShadowRoot) {
+  function required<T extends HTMLElement>(id: string, type: new () => T): T {
+    const element = root.getElementById(id);
+    if (!(element instanceof type)) throw new Error(`Invalid editor element #${id}.`);
+    return element;
+  }
 
-  let worker;
-  let workerTimeout;
-  let editTimer;
-  let progressTimer;
-  let activeVersion;
-  let queuedVersion;
+  const listeners = new AbortController();
+  const latex = required('latex', HTMLTextAreaElement);
+  const markdown = required('markdown', HTMLTextAreaElement);
+  const dialect = required('dialect', HTMLSelectElement);
+  const inputPane = required('input-pane', HTMLElement);
+  const filePicker = required('tex-file', HTMLInputElement);
+  const copyButton = required('copy', HTMLButtonElement);
+  const downloadButton = required('download', HTMLButtonElement);
+  const status = required('status', HTMLElement);
+  const retry = required('retry', HTMLButtonElement);
+  const warnings = required('warnings', HTMLDetailsElement);
+  const warningSummary = required('warning-summary', HTMLElement);
+  const warningList = required('warning-list', HTMLUListElement);
+
+  let worker: Worker | undefined;
+  let workerTimeout: number | undefined;
+  let editTimer: number | undefined;
+  let progressTimer: number | undefined;
+  let activeVersion: number | undefined;
+  let queuedVersion: number | undefined;
   let conversionVersion = 0;
   let renderedVersion = -1;
   let fileReadVersion = 0;
   let outputName = 'converted.md';
 
-  function report(message, state = '') {
+  function report(message: string, state: '' | 'error' = '') {
     if (status.textContent !== message) status.textContent = message;
     status.dataset.state = state;
   }
@@ -90,7 +98,7 @@ export function connect(root) {
     refreshConversion(immediate);
   }
 
-  function showWarnings(notes) {
+  function showWarnings(notes: readonly string[]) {
     const items = notes.map(note => {
       const item = document.createElement('li');
       item.textContent = note;
@@ -116,7 +124,7 @@ export function connect(root) {
     else enqueue();
   }
 
-  function finishConversion(data) {
+  function finishConversion(data: ConversionResponse) {
     const version = activeVersion;
     activeVersion = undefined;
     window.clearTimeout(workerTimeout);
@@ -124,9 +132,9 @@ export function connect(root) {
     if (version === conversionVersion) {
       window.clearTimeout(progressTimer);
       markdown.removeAttribute('aria-busy');
-      if (data.error) {
+      if ('error' in data) {
         markdown.value = '';
-        retry.hidden = data.retryable === false;
+        retry.hidden = !data.retryable;
         report(data.error, 'error');
       } else {
         markdown.value = data.markdown.trim() ? data.markdown : '';
@@ -139,10 +147,10 @@ export function connect(root) {
     startConversion();
   }
 
-  function stopWorker(error) {
+  function stopWorker(error: string) {
     worker?.terminate();
     worker = undefined;
-    finishConversion({ error });
+    finishConversion({ error, retryable: true });
   }
 
   function startConversion() {
@@ -153,7 +161,7 @@ export function connect(root) {
     try {
       if (!worker) {
         worker = createWorker();
-        worker.onmessage = ({ data }) => finishConversion(data);
+        worker.onmessage = ({ data }: MessageEvent<ConversionResponse>) => finishConversion(data);
         worker.onerror = () => {
           stopWorker('The converter could not start. Try again or reload the page.');
         };
@@ -161,18 +169,22 @@ export function connect(root) {
       workerTimeout = window.setTimeout(() => {
         stopWorker('Conversion timed out. Try again or use a smaller section.');
       }, 90_000);
-      worker.postMessage({ source: latex.value, dialect: dialect.value });
+      const request: ConversionRequest = {
+        source: latex.value,
+        dialect: dialect.value === 'github' ? 'github' : 'obsidian',
+      };
+      worker.postMessage(request);
     } catch {
       stopWorker('The converter could not start. Try an up-to-date browser.');
     }
   }
 
-  async function openFile(files) {
-    if (files.length !== 1 || !/\.tex$/i.test(files[0].name)) {
+  async function openFile(files: FileList) {
+    const file = files.item(0);
+    if (files.length !== 1 || !file || !/\.tex$/i.test(file.name)) {
       report('Choose one .tex file to convert.', 'error');
       return;
     }
-    const [file] = files;
     const version = ++fileReadVersion;
     report(`Reading ${file.name}…`);
     try {
@@ -190,37 +202,41 @@ export function connect(root) {
   retry.addEventListener('click', () => queueConversion());
   dialect.addEventListener('change', () => refreshConversion(true));
   latex.addEventListener('input', event => {
-    if (!event.isComposing) sourceChanged(event.inputType === 'insertFromPaste');
+    const input = event instanceof InputEvent ? event : undefined;
+    if (!input?.isComposing) sourceChanged(input?.inputType === 'insertFromPaste');
   });
   latex.addEventListener('compositionend', () => sourceChanged());
-  root.querySelector('#example').addEventListener('click', () => {
+  required('example', HTMLButtonElement).addEventListener('click', () => {
     latex.value = example;
     outputName = 'example.md';
     sourceChanged(true);
   });
-  root.querySelector('#choose-file').addEventListener('click', () => filePicker.click());
+  required('choose-file', HTMLButtonElement).addEventListener('click', () => filePicker.click());
   filePicker.addEventListener('change', () => {
-    if (filePicker.files.length) openFile(Array.from(filePicker.files));
+    if (filePicker.files?.length) openFile(filePicker.files);
     filePicker.value = '';
   });
 
   const { signal } = listeners;
-  const isFileDrag = event => event.dataTransfer?.types.includes('Files');
+  const fileTransfer = (event: DragEvent) =>
+    event.dataTransfer?.types.includes('Files') ? event.dataTransfer : null;
   window.addEventListener('dragover', event => {
-    if (!isFileDrag(event)) return;
+    const transfer = fileTransfer(event);
+    if (!transfer) return;
     event.preventDefault();
     const overInput = event.composedPath().includes(inputPane);
     inputPane.classList.toggle('dragging', overInput);
-    event.dataTransfer.dropEffect = overInput ? 'copy' : 'none';
+    transfer.dropEffect = overInput ? 'copy' : 'none';
   }, { signal });
   window.addEventListener('dragleave', event => {
     if (!event.relatedTarget) inputPane.classList.remove('dragging');
   }, { signal });
   window.addEventListener('drop', event => {
-    if (!isFileDrag(event)) return;
+    const transfer = fileTransfer(event);
+    if (!transfer) return;
     event.preventDefault();
     inputPane.classList.remove('dragging');
-    if (event.composedPath().includes(inputPane)) openFile(Array.from(event.dataTransfer.files));
+    if (event.composedPath().includes(inputPane)) openFile(transfer.files);
   }, { signal });
 
   copyButton.addEventListener('click', async () => {
