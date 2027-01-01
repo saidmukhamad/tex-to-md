@@ -1,0 +1,16 @@
+{
+  "name": "tex-to-md",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --experimental-wasm-exnref --test --test-isolation=none"
+  },
+  "dependencies": {
+    "pandoc-wasm": "1.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
